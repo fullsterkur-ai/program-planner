@@ -216,3 +216,13 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# Local environment and secrets
+*.py[cod]
+
+# Local datasets and generated model artefacts are included in release ZIPs,
+# but are not committed to Git.
+data/
+models/*.joblib
+models/training_metrics.json
+dataset.py
