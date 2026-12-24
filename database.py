@@ -33,10 +33,6 @@ def connect_database():
         _database["training_programs"].create_index(
             [("athlete_key", 1), ("created_at", -1)]
         )
-        _database["user_programs"].create_index(
-                [("user_id", 1), ("created_at", -1)]
-            )
-
         _database["user_program_states"].create_index(
                 [("user_id", 1)],
                 unique=True

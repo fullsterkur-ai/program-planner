@@ -2,9 +2,6 @@ from datetime import date
 from typing import Literal
 
 from pydantic import BaseModel, Field, root_validator
-from typing import Literal
-from pydantic import BaseModel, Field
-
 
 class SaveUserProgramRequest(BaseModel):
     name: str = Field(..., min_length=1, max_length=120)
@@ -19,15 +16,13 @@ class ActivateUserProgramRequest(BaseModel):
 
 class CompleteSessionRequest(BaseModel):
     session_key: str
-    
+
 class CompleteWeekRequest(BaseModel):
-    athlete_id: str
     week_number: int = Field(..., ge=1, le=12)
     close_as_incomplete: bool = False
 
 
 class AthleteInput(BaseModel):
-    athlete_id: str = Field(default="demo-athlete")
     goal: str = Field(default="strength")
     sport: Literal["powerlifting"] | None = None
         # Optional competition and performance objective
@@ -201,7 +196,6 @@ class AthleteInput(BaseModel):
 
 
 class WorkoutFeedback(BaseModel):
-    athlete_id: str
     exercise_name: str
     goal: str = "strength"
     experience: str = "beginner"
@@ -232,5 +226,4 @@ class WorkoutFeedback(BaseModel):
 
 
 class AcceptPlanRequest(BaseModel):
-    athlete_id: str = Field(..., min_length=1)
     plan: dict

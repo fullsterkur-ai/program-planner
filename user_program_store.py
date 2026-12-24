@@ -5,7 +5,7 @@ from fastapi.encoders import jsonable_encoder
 from state_store import accept_program
 from database import get_collection
 
-PROGRAM_COLLECTION = "user_programs"
+PROGRAM_COLLECTION = "training_programs"
 STATE_COLLECTION = "user_program_states"
 
 
@@ -52,24 +52,36 @@ def save_program(
 
 
 def get_user_programs(user_id: str):
-    programs = get_collection(PROGRAM_COLLECTION).find(
-        {"user_id": user_id}
-    ).sort("created_at", -1)
+    if not user_id:
+        return []
 
-    result = []
+    collection = get_collection(PROGRAM_COLLECTION)
+
+    programmes = collection.find({
+        "$or": [
+            {"athlete_id": user_id},
+            {"athlete_key": user_id}
+        ],
+        "status": "accepted"
+    }).sort("created_at", -1)
 
     state = get_active_state(user_id)
     active_id = state.get("active_program_id") if state else None
 
-    for program in programs:
+    result = []
+
+    for program in programmes:
         program["_id"] = str(program["_id"])
+
         program["is_active"] = (
-            str(program["_id"]) == active_id
+            program["_id"] == str(active_id)
+            if active_id
+            else False
         )
+
         result.append(program)
 
     return result
-
 
 def get_user_program(user_id: str, program_id: str):
     if not ObjectId.is_valid(program_id):
@@ -77,14 +89,17 @@ def get_user_program(user_id: str, program_id: str):
 
     program = get_collection(PROGRAM_COLLECTION).find_one({
         "_id": ObjectId(program_id),
-        "user_id": user_id,
+        "$or": [
+            {"athlete_id": user_id},
+            {"athlete_key": user_id}
+        ],
+        "status": "accepted"
     })
 
     if program:
         program["_id"] = str(program["_id"])
 
     return program
-
 
 def get_active_state(user_id: str):
     return get_collection(STATE_COLLECTION).find_one(
@@ -212,7 +227,11 @@ def delete_user_program(user_id: str, program_id: str):
 
     result = get_collection(PROGRAM_COLLECTION).delete_one({
         "_id": ObjectId(program_id),
-        "user_id": user_id,
+        "$or": [
+            {"athlete_id": user_id},
+            {"athlete_key": user_id}
+        ],
+        "status": "accepted"
     })
 
     if result.deleted_count == 0:

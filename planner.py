@@ -23,14 +23,15 @@ from periodization import (
     make_competition_schedule,
 )
 
-def make_plan(athlete: AthleteInput) -> dict[str, Any]:
+def make_plan( athlete: AthleteInput, user_id: str,
+) -> dict[str, Any]:
     try:
         df = load_dataset()
     except (FileNotFoundError, ValueError, pd.errors.ParserError) as exc:
         raise HTTPException(status_code=500, detail=str(exc)) from exc
 
     # Load the athlete's saved programme state.
-    state = load_program_state(athlete.athlete_id)
+    state = load_program_state(user_id)
 
     # Reset programme-week tracking if the requested programme duration changes.
     if state.get("weeks") != athlete.weeks:
@@ -272,6 +273,7 @@ def make_plan(athlete: AthleteInput) -> dict[str, Any]:
     # explicitly accepts it through POST /accept-plan.
 
     response = {
+        "athlete_id": user_id,
         "athlete": athlete.model_dump(),
         "programme": {
             "total_weeks": athlete.weeks,

@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from fastapi import FastAPI, HTTPException
+from fastapi import Depends, FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 
 from candidate_generator import generate_and_evaluate_candidates
@@ -14,7 +14,6 @@ from planner import make_plan
 from schemas import AcceptPlanRequest, AthleteInput, CompleteWeekRequest, WorkoutFeedback
 from state_store import accept_program, get_accepted_program, load_program_state
 from dataset import load_dataset
-from fastapi import Depends
 from schemas import (
     SaveUserProgramRequest,
     ActivateUserProgramRequest,
@@ -70,53 +69,81 @@ def health():
         raise HTTPException(status_code=503, detail=f"Backend dependency check failed: {exc}") from exc
 
 @app.post("/generate-plan")
-def generate_plan(athlete: AthleteInput):
-    return make_plan(athlete)
-
+def generate_plan(
+    athlete: AthleteInput,
+    user_id: str = Depends(get_authenticated_user),
+):
+    return make_plan(athlete, user_id)
 
 @app.post("/generate-candidates")
-def generate_candidates(request: CandidateGenerationRequest):
+def generate_candidates(
+    request: CandidateGenerationRequest,
+    user_id: str = Depends(get_authenticated_user),
+):
     return generate_and_evaluate_candidates(request)
 
-
 @app.post("/accept-plan")
-def accept_plan_endpoint(request: AcceptPlanRequest):
+def accept_plan_endpoint(
+    request: AcceptPlanRequest,
+    user_id: str = Depends(get_authenticated_user),
+):
     try:
-        print(f"Accepting plan for athlete {request.athlete_id} with plan: {request.plan}")
-        return accept_program(request.athlete_id, request.plan)
+        return accept_program(user_id, request.plan)
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
 
 
-@app.get("/accepted-program/{athlete_id}")
-def accepted_program_endpoint(athlete_id: str):
-    program = get_accepted_program(athlete_id)
+@app.get("/accepted-program")
+def accepted_program_endpoint(
+    user_id: str = Depends(get_authenticated_user),
+):
+    program = get_accepted_program(user_id)
+
     if program is None:
-        raise HTTPException(status_code=404, detail="No accepted programme was found for this athlete.")
+        raise HTTPException(
+            status_code=404,
+            detail="No accepted programme was found for this athlete.",
+        )
+
     return program
 
 
-@app.get("/programme-progress/{athlete_id}")
-def programme_progress_endpoint(athlete_id: str):
-    state = load_program_state(athlete_id)
+@app.get("/programme-progress")
+def programme_progress_endpoint(
+    user_id: str = Depends(get_authenticated_user),
+):
+    state = load_program_state(user_id)
+
     if not state.get("active_program_id"):
-        raise HTTPException(status_code=404, detail="No accepted programme was found for this athlete.")
+        raise HTTPException(
+            status_code=404,
+            detail="No accepted programme was found for this athlete.",
+        )
+
     return state
 
-
 @app.post("/workout-feedback")
-def workout_feedback_endpoint(feedback: WorkoutFeedback):
-    return record_workout_feedback(feedback)
+def workout_feedback_endpoint(
+    feedback: WorkoutFeedback,
+    user_id: str = Depends(get_authenticated_user),
+):
+    return record_workout_feedback(feedback, user_id)
 
 
 @app.post("/complete-week")
-def complete_week_endpoint(request: CompleteWeekRequest):
-    return complete_week(request)
+def complete_week_endpoint(
+    request: CompleteWeekRequest,
+    user_id: str = Depends(get_authenticated_user),
+):
+    return complete_week(request, user_id)
 
 
-@app.get("/training-history/{athlete_id}")
-def training_history_endpoint(athlete_id: str, limit: int = 100):
-    return get_training_history(athlete_id, limit)
+@app.get("/training-history")
+def training_history_endpoint(
+    limit: int = 100,
+    user_id: str = Depends(get_authenticated_user),
+):
+    return get_training_history(user_id, limit)
 
 
 @app.get("/my-programmes")
@@ -218,8 +245,12 @@ def complete_session(
 
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc))
+
 @app.post("/generate-full-plan")
-def generate_full_plan(athlete: AthleteInput):
+def generate_full_plan(
+    athlete: AthleteInput,
+    user_id: str = Depends(get_authenticated_user),
+):
     complete_weeks = []
     result = None
 
@@ -228,7 +259,7 @@ def generate_full_plan(athlete: AthleteInput):
             update={"week_number": week_number}
         )
 
-        weekly_result = make_plan(weekly_athlete)
+        weekly_result = make_plan(weekly_athlete, user_id)
 
         if result is None:
             result = weekly_result
@@ -236,11 +267,11 @@ def generate_full_plan(athlete: AthleteInput):
         complete_weeks.extend(weekly_result.get("weeks", []))
 
     result["weeks"] = complete_weeks
-
     result["programme"]["total_weeks"] = athlete.weeks
     result["programme"]["requested_week"] = None
 
     return result
+
 if __name__ == "__main__":
     import uvicorn
     uvicorn.run("main:app", host="127.0.0.1", port=8002, reload=True)

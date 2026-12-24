@@ -14,8 +14,11 @@ from state_store import load_program_state, save_program_state
 FEEDBACK_COLLECTION = "workout_feedback"
 
 
-def record_workout_feedback(feedback: WorkoutFeedback) -> dict[str, Any]:
-    state = load_program_state(feedback.athlete_id)
+def record_workout_feedback(
+    feedback: WorkoutFeedback,
+    user_id: str,
+) -> dict[str, Any]:
+    state = load_program_state(user_id)
     if not state.get("active_program_id"):
         raise HTTPException(status_code=409, detail="Accept a programme before recording workout feedback.")
 
@@ -71,7 +74,8 @@ def record_workout_feedback(feedback: WorkoutFeedback) -> dict[str, Any]:
     record = {
         "timestamp": datetime.now(timezone.utc).isoformat(),
         **feedback.model_dump(),
-        "athlete_key": normalize(feedback.athlete_id),
+        "athlete_id": user_id,
+        "athlete_key": normalize(user_id),
         "exercise_key": exercise_key,
         "program_id": state["active_program_id"],
         "recommended_action": action,
@@ -88,7 +92,7 @@ def record_workout_feedback(feedback: WorkoutFeedback) -> dict[str, Any]:
     collection.insert_one(record)
 
     return {
-        "athlete_id": feedback.athlete_id,
+        "athlete_id": user_id,
         "exercise_name": feedback.exercise_name,
         "week_number": week_number,
         "recommended_action": action,
@@ -100,17 +104,23 @@ def record_workout_feedback(feedback: WorkoutFeedback) -> dict[str, Any]:
     }
 
 
-def get_training_history(athlete_id: str, limit: int = 100) -> dict[str, Any]:
+def get_training_history(user_id: str, limit: int = 100) -> dict[str, Any]:
     safe_limit = max(1, min(int(limit), 500))
-    records = list(get_collection(FEEDBACK_COLLECTION).find(
-        {"athlete_key": normalize(athlete_id)},
-        {"_id": 0, "athlete_key": 0, "exercise_key": 0},
-    ).sort("timestamp", -1).limit(safe_limit))
-    return {"athlete_id": athlete_id, "count": len(records), "records": records}
 
+    records = list(
+        get_collection(FEEDBACK_COLLECTION).find(
+            {"athlete_key": normalize(user_id)},
+            {"_id": 0, "athlete_key": 0, "exercise_key": 0},
+        ).sort("timestamp", -1).limit(safe_limit)
+    )
 
-def complete_week(request: CompleteWeekRequest) -> dict[str, Any]:
-    state = load_program_state(request.athlete_id)
+    return { "athlete_id": user_id, "count": len(records), "records": records, }
+
+def complete_week(
+    request: CompleteWeekRequest,
+    user_id: str,
+) -> dict[str, Any]:
+    state = load_program_state(user_id)
     if not state.get("active_program_id") or state.get("weeks") is None:
         raise HTTPException(status_code=409, detail="Accept a programme before completing a week.")
 
@@ -126,7 +136,7 @@ def complete_week(request: CompleteWeekRequest) -> dict[str, Any]:
         raise HTTPException(status_code=409, detail="No exercises are saved for this week of the accepted programme.")
 
     records = list(get_collection(FEEDBACK_COLLECTION).find(
-        {"athlete_key": normalize(request.athlete_id), "program_id": state["active_program_id"], "week_number": week_number},
+        {"athlete_key": normalize(user_id), "program_id": state["active_program_id"], "week_number": week_number},
         {"_id": 0, "exercise_key": 1},
     ))
     recorded = {item.get("exercise_key") for item in records}
@@ -134,7 +144,7 @@ def complete_week(request: CompleteWeekRequest) -> dict[str, Any]:
     if missing and not request.close_as_incomplete:
         raise HTTPException(status_code=409, detail={
             "message": "Record feedback for every planned exercise, or explicitly close the week as incomplete.",
-            "athlete_id": request.athlete_id,
+            "athlete_id": user_id,
             "week_number": week_number,
             "missing_feedback_count": len(missing),
             "missing_exercises": missing,
@@ -150,9 +160,9 @@ def complete_week(request: CompleteWeekRequest) -> dict[str, Any]:
     total_weeks = int(state["weeks"])
     if week_number < total_weeks:
         state["current_week"] = week_number + 1
-    save_program_state(request.athlete_id, state)
+    save_program_state(user_id, state)
     return {
-        "athlete_id": request.athlete_id,
+        "athlete_id": user_id,
         "completed_week": week_number,
         "current_week": state["current_week"],
         "total_weeks": total_weeks,
