@@ -60,19 +60,25 @@
    ```
 4. Rebuild local model/data (only if needed)
 
-The included `programs_cleaned.parquet` and `prescription_model.joblib` are ready-to-use runtime artifacts. If they are missing or you intentionally want to regenerate them, run the following commands
+The included `programs_cleaned.parquet` and `prescription_model.joblib` are ready-to-use runtime artifacts. If they are missing or you intentionally want to regenerate them, please follow these steps.
+
+1. Download the datasets from this [drive link](https://drive.google.com/drive/folders/1Kj3ns0JAfZyCvjxeaVG5Xk3HgILy51nf?usp=sharing), extract, and place them in `data` folder.
+
+2. Run the following commands
 
 ```bash
 python src/ml/preprocess_dataset.py
 python src/ml/train_model.py
 ```
 
+3. Verify that there are artifacts generated inside `models` directory
+
 ---
 
 ### Running the Service
 
 ```
-uvicorn src.main:app --reload
+uvicorn src.main:app --reload --port [PORT_NUMBER]
 ```
 
 ---

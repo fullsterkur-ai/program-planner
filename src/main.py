@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import os
 from pathlib import Path
 
 import uvicorn
@@ -10,7 +11,12 @@ from src.core.candidate_generator import generate_and_evaluate_candidates
 from src.core.database import connect_database
 from src.core.internal_auth import get_authenticated_user
 from src.schemas.accept_plan_request import AcceptPlanRequest
-from src.schemas.athlete_input import AthleteInput
+from src.schemas.athlete_input import (
+    ActivateUserProgramRequest,
+    AthleteInput,
+    CompleteSessionRequest,
+    SaveUserProgramRequest,
+)
 from src.schemas.candidate import CandidateGenerationRequest
 from src.schemas.complete_week_request import CompleteWeekRequest
 from src.schemas.workout_feedback import WorkoutFeedback
@@ -245,4 +251,5 @@ def generate_full_plan(athlete: AthleteInput):
 
 
 if __name__ == "__main__":
-    uvicorn.run("main:app", host="127.0.0.1", port=8002, reload=True)
+    print(os.environ)
+    uvicorn.run("src.main:app", reload=True)

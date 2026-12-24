@@ -13,7 +13,7 @@ from sklearn.model_selection import GroupShuffleSplit
 from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import OneHotEncoder
 
-ROOT = Path(__file__).resolve().parent
+ROOT = Path(__file__).resolve().parent.parent.parent
 DATA_PATH = ROOT / "data" / "raw" / "programs_detailed_boostcamp_kaggle.csv"
 MODEL_DIR = ROOT / "models"
 MODEL_PATH = MODEL_DIR / "prescription_model.joblib"
