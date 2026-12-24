@@ -82,6 +82,7 @@ def generate_candidates(request: CandidateGenerationRequest):
 @app.post("/accept-plan")
 def accept_plan_endpoint(request: AcceptPlanRequest):
     try:
+        print(f"Accepting plan for athlete {request.athlete_id} with plan: {request.plan}")
         return accept_program(request.athlete_id, request.plan)
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc

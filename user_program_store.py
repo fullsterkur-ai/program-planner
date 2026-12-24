@@ -20,6 +20,9 @@ def save_program(
     plan: dict,
     source_program_id: str | None = None,
 ):
+    if not user_id or user_id == "demo-athlete":
+        raise ValueError("Authenticated user ID is required.")
+    
     if source not in ("expert", "generated", "manual"):
         raise ValueError("Invalid programme source.")
 
