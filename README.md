@@ -38,27 +38,35 @@
 ### Installation
 
 1. Clone the repo
-   ```
+   ```bash
    git clone https://github.com/fullsterkur-ai/program-planner.git
    cd program-planner
    ```
 2. Create and activate a virtual environment
-   ```
+   ```bash
    python -m venv .venv
    ```
    Windows:
-   ```
+   ```bash
    .venv\Scripts\activate
    ```
    macOS/Linux:
-   ```
+   ```bash
    source .venv/bin/activate
    ```
 3. Install dependencies
-   ```
+
+   ```bash
    pip install -r requirements.txt
    ```
-4. Rebuild local model/data (only if needed)
+
+4. Configure environment variables
+   ```bash
+   cp .env.example .env
+   # set the relevant environment variables
+   ```
+
+### Rebuiling local model/data (only if needed)
 
 The included `programs_cleaned.parquet` and `prescription_model.joblib` are ready-to-use runtime artifacts. If they are missing or you intentionally want to regenerate them, please follow these steps.
 

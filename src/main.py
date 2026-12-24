@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import os
-from pathlib import Path
 
 import uvicorn
 from fastapi import Depends, FastAPI, HTTPException
@@ -42,26 +41,21 @@ from .services.state_store import (
     load_program_state,
 )
 
-ROOT = Path(__file__).resolve().parent
 
-app = FastAPI(title="Periodization Engine API", version="0.2.0")
+async def lifespan(app: FastAPI):
+    connect_database()
+    yield
+
+
+app = FastAPI(title="Periodization Engine API", version="0.2.0", lifespan=lifespan)
+print()
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=[
-        "http://localhost:5173",
-        "http://127.0.0.1:5173",
-        "http://localhost:3000",
-        "http://127.0.0.1:3000",
-    ],
+    allow_origins=os.environ["CORS_ALLOWED_ORIGINS"].split(" "),
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
 )
-
-
-@app.on_event("startup")
-def startup_database_connection():
-    connect_database()
 
 
 @app.get("/")
@@ -251,5 +245,4 @@ def generate_full_plan(athlete: AthleteInput):
 
 
 if __name__ == "__main__":
-    print(os.environ)
     uvicorn.run("src.main:app", reload=True)
