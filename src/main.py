@@ -3,12 +3,12 @@ from __future__ import annotations
 from pathlib import Path
 
 import uvicorn
-from fastapi import FastAPI, HTTPException
+from fastapi import Depends, FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 
-from internal_auth import get_authenticated_user
 from src.core.candidate_generator import generate_and_evaluate_candidates
 from src.core.database import connect_database
+from src.core.internal_auth import get_authenticated_user
 from src.schemas.accept_plan_request import AcceptPlanRequest
 from src.schemas.athlete_input import AthleteInput
 from src.schemas.candidate import CandidateGenerationRequest
@@ -19,7 +19,7 @@ from src.services.feedback_service import (
     get_training_history,
     record_workout_feedback,
 )
-from user_program_store import (
+from src.services.user_program_store import (
     activate_program,
     complete_active_session,
     delete_user_program,

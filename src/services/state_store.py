@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timezone
 from typing import Any
 from uuid import uuid4
 
@@ -70,7 +70,6 @@ def save_program_state(athlete_id: str, state: dict[str, Any]) -> None:
 
     document["updated_at"] = _now()
 
-
     document = jsonable_encoder(document)
 
     get_collection(STATE_COLLECTION).update_one(
@@ -108,9 +107,7 @@ def accept_program(
     weeks = plan.get("weeks")
 
     if not isinstance(weeks, list) or not weeks:
-        raise ValueError(
-            "The accepted plan must contain a non-empty 'weeks' list."
-        )
+        raise ValueError("The accepted plan must contain a non-empty 'weeks' list.")
 
     if not all(isinstance(week, dict) for week in weeks):
         raise ValueError("Every programme week must be an object.")
@@ -118,6 +115,7 @@ def accept_program(
     details = details or {}
 
     program_id = str(uuid4())
+    now = _now()
 
     programme_info = plan.get("programme", {})
     if not isinstance(programme_info, dict):
@@ -141,7 +139,6 @@ def accept_program(
         equipment = [equipment] if equipment else []
 
     # All programme sources will eventually use this same document structure.
->>>>>>> 700a0db5bdbd518fc19a8bc9c76b5a5db3daf8ab:state_store.py
     program = {
         "program_id": program_id,
         "name": details.get("name") or "AI Generated Programme",
@@ -161,9 +158,7 @@ def accept_program(
         "updated_at": now,
     }
 
-    get_collection(PROGRAM_COLLECTION).insert_one(
-        jsonable_encoder(program)
-    )
+    get_collection(PROGRAM_COLLECTION).insert_one(jsonable_encoder(program))
 
     # Keep athlete progress separate from the programme definition.
     state = load_program_state(athlete_id)
@@ -219,9 +214,7 @@ def accept_program(
                     item["days"] = [day]
                     prescriptions[key] = item
 
-        state["planned_exercises_by_week"][str(week_no)] = sorted(
-            exercises_for_week
-        )
+        state["planned_exercises_by_week"][str(week_no)] = sorted(exercises_for_week)
 
         state["prescriptions_by_week"][str(week_no)] = prescriptions
 

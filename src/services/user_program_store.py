@@ -1,9 +1,10 @@
-
 from datetime import datetime, timezone
+
 from bson import ObjectId
 from fastapi.encoders import jsonable_encoder
-from state_store import accept_program
-from database import get_collection
+
+from src.core.database import get_collection
+from src.services.state_store import accept_program
 
 PROGRAM_COLLECTION = "user_programs"
 STATE_COLLECTION = "user_program_states"
@@ -49,9 +50,11 @@ def save_program(
 
 
 def get_user_programs(user_id: str):
-    programs = get_collection(PROGRAM_COLLECTION).find(
-        {"user_id": user_id}
-    ).sort("created_at", -1)
+    programs = (
+        get_collection(PROGRAM_COLLECTION)
+        .find({"user_id": user_id})
+        .sort("created_at", -1)
+    )
 
     result = []
 
@@ -60,9 +63,7 @@ def get_user_programs(user_id: str):
 
     for program in programs:
         program["_id"] = str(program["_id"])
-        program["is_active"] = (
-            str(program["_id"]) == active_id
-        )
+        program["is_active"] = str(program["_id"]) == active_id
         result.append(program)
 
     return result
@@ -72,10 +73,12 @@ def get_user_program(user_id: str, program_id: str):
     if not ObjectId.is_valid(program_id):
         return None
 
-    program = get_collection(PROGRAM_COLLECTION).find_one({
-        "_id": ObjectId(program_id),
-        "user_id": user_id,
-    })
+    program = get_collection(PROGRAM_COLLECTION).find_one(
+        {
+            "_id": ObjectId(program_id),
+            "user_id": user_id,
+        }
+    )
 
     if program:
         program["_id"] = str(program["_id"])
@@ -84,10 +87,7 @@ def get_user_program(user_id: str, program_id: str):
 
 
 def get_active_state(user_id: str):
-    return get_collection(STATE_COLLECTION).find_one(
-        {"user_id": user_id},
-        {"_id": 0}
-    )
+    return get_collection(STATE_COLLECTION).find_one({"user_id": user_id}, {"_id": 0})
 
 
 def activate_program(user_id: str, program_id: str):
@@ -127,10 +127,7 @@ def get_active_program(user_id: str):
     if not state or not state.get("active_program_id"):
         return None
 
-    program = get_user_program(
-        user_id,
-        state["active_program_id"]
-    )
+    program = get_user_program(user_id, state["active_program_id"])
 
     if not program:
         return None
@@ -197,7 +194,7 @@ def complete_active_session(user_id: str, session_key: str):
                 "current_week": week_number,
                 "updated_at": now(),
             }
-        }
+        },
     )
 
     return get_active_program(user_id)
@@ -207,10 +204,12 @@ def delete_user_program(user_id: str, program_id: str):
     if not ObjectId.is_valid(program_id):
         return False
 
-    result = get_collection(PROGRAM_COLLECTION).delete_one({
-        "_id": ObjectId(program_id),
-        "user_id": user_id,
-    })
+    result = get_collection(PROGRAM_COLLECTION).delete_one(
+        {
+            "_id": ObjectId(program_id),
+            "user_id": user_id,
+        }
+    )
 
     if result.deleted_count == 0:
         return False
@@ -227,7 +226,7 @@ def delete_user_program(user_id: str, program_id: str):
                 "completed_sessions": [],
                 "updated_at": now(),
             }
-        }
+        },
     )
 
     return True
