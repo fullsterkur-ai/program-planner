@@ -219,6 +219,7 @@ __marimo__/
 
 # Local environment and secrets
 *.py[cod]
+import*
 
 # Local datasets and generated model artefacts are included in release ZIPs,
 # but are not committed to Git.

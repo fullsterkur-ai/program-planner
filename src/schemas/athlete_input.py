@@ -4,6 +4,27 @@ from typing import Literal
 from pydantic import BaseModel, Field, root_validator
 
 
+class SaveUserProgramRequest(BaseModel):
+    name: str = Field(..., min_length=1, max_length=120)
+    source: Literal["expert", "generated", "manual"]
+    source_program_id: str | None = None
+    plan: dict
+
+
+class ActivateUserProgramRequest(BaseModel):
+    program_id: str
+
+
+class CompleteSessionRequest(BaseModel):
+    session_key: str
+
+
+class CompleteWeekRequest(BaseModel):
+    athlete_id: str
+    week_number: int = Field(..., ge=1, le=12)
+    close_as_incomplete: bool = False
+
+
 class AthleteInput(BaseModel):
     athlete_id: str = Field(default="demo-athlete")
     goal: str = Field(default="strength")
