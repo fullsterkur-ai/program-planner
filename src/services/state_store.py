@@ -1,14 +1,15 @@
-"""MongoDB persistence for training programmes and athlete progress."""
+"""MongoDB persistence for accepted programmes and athlete progress."""
+
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import UTC, datetime, timezone
 from typing import Any
 from uuid import uuid4
 
 from fastapi.encoders import jsonable_encoder
 
-from database import get_collection
-from dataset import normalize
+from src.core.database import get_collection
+from src.ml.dataset import normalize
 
 STATE_COLLECTION = "athlete_program_states"
 PROGRAM_COLLECTION = "training_programs"
@@ -45,7 +46,6 @@ def load_program_state(athlete_id: str) -> dict[str, Any]:
         return default
 
     state = {**default, **saved}
-
     for key in (
         "current_loads_kg",
         "planned_exercises_by_week",
@@ -67,6 +67,7 @@ def save_program_state(athlete_id: str, state: dict[str, Any]) -> None:
 
     document["athlete_id"] = athlete_id
     document["athlete_key"] = _athlete_key(athlete_id)
+
     document["updated_at"] = _now()
 
     document = jsonable_encoder(document)
@@ -106,9 +107,7 @@ def accept_program(
     weeks = plan.get("weeks")
 
     if not isinstance(weeks, list) or not weeks:
-        raise ValueError(
-            "The accepted plan must contain a non-empty 'weeks' list."
-        )
+        raise ValueError("The accepted plan must contain a non-empty 'weeks' list.")
 
     if not all(isinstance(week, dict) for week in weeks):
         raise ValueError("Every programme week must be an object.")
@@ -159,23 +158,24 @@ def accept_program(
         "updated_at": now,
     }
 
-    get_collection(PROGRAM_COLLECTION).insert_one(
-        jsonable_encoder(program)
-    )
+    get_collection(PROGRAM_COLLECTION).insert_one(jsonable_encoder(program))
 
     # Keep athlete progress separate from the programme definition.
     state = load_program_state(athlete_id)
-
-    state.update({
-        "weeks": total_weeks,
-        "current_week": 1,
-        "completed_weeks": [],
-        "incomplete_weeks": [],
-        "planned_exercises_by_week": {},
-        "prescriptions_by_week": {},
-        "active_program_id": program_id,
-        "accepted_plan": plan,
-    })
+    total_weeks = int(plan.get("programme", {}).get("total_weeks") or len(weeks))
+    requested_week = 1
+    state.update(
+        {
+            "weeks": total_weeks,
+            "current_week": requested_week,
+            "completed_weeks": [],
+            "incomplete_weeks": [],
+            "planned_exercises_by_week": {},
+            "prescriptions_by_week": {},
+            "active_program_id": program_id,
+            "accepted_plan": plan,
+        }
+    )
 
     for week in weeks:
         week_no = int(week.get("week", 1))
@@ -214,9 +214,7 @@ def accept_program(
                     item["days"] = [day]
                     prescriptions[key] = item
 
-        state["planned_exercises_by_week"][str(week_no)] = sorted(
-            exercises_for_week
-        )
+        state["planned_exercises_by_week"][str(week_no)] = sorted(exercises_for_week)
 
         state["prescriptions_by_week"][str(week_no)] = prescriptions
 

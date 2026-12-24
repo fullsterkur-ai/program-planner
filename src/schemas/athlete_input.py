@@ -3,6 +3,7 @@ from typing import Literal
 
 from pydantic import BaseModel, Field, root_validator
 
+
 class SaveUserProgramRequest(BaseModel):
     name: str = Field(..., min_length=1, max_length=120)
     source: Literal["expert", "generated", "manual"]
@@ -25,16 +26,19 @@ class CompleteWeekRequest(BaseModel):
 class AthleteInput(BaseModel):
     goal: str = Field(default="strength")
     sport: Literal["powerlifting"] | None = None
-        # Optional competition and performance objective
+    # Optional competition and performance objective
     competition_date: date | None = None
     target_exercise: str | None = None
 
-    target_metric: Literal[
-        "one_rep_max",
-        "repetitions_at_load",
-        "hold_duration",
-        "completion_time",
-    ] | None = None
+    target_metric: (
+        Literal[
+            "one_rep_max",
+            "repetitions_at_load",
+            "hold_duration",
+            "completion_time",
+        ]
+        | None
+    ) = None
 
     current_performance: float | None = Field(default=None, gt=0)
     target_performance: float | None = Field(default=None, gt=0)
@@ -64,6 +68,7 @@ class AthleteInput(BaseModel):
 
     excluded_exercises: list[str] = Field(default_factory=list)
     restriction_notes: str = ""
+
     @root_validator(skip_on_failure=True)
     def validate_competition_target(cls, values):
         goal = str(values.get("goal", "")).strip().lower()
@@ -72,14 +77,10 @@ class AthleteInput(BaseModel):
 
         if goal == "competition":
             if sport is None:
-                raise ValueError(
-                    "Competition training requires a sport selection."
-                )
+                raise ValueError("Competition training requires a sport selection.")
 
             if sport != "powerlifting":
-                raise ValueError(
-                    "Currently supported competition sport: powerlifting."
-                )
+                raise ValueError("Currently supported competition sport: powerlifting.")
 
             if competition_date is None:
                 raise ValueError(
@@ -102,8 +103,7 @@ class AthleteInput(BaseModel):
 
         # Allow ordinary training without a performance target.
         has_target_details = any(
-            values.get(field) is not None
-            for field in target_fields
+            values.get(field) is not None for field in target_fields
         )
 
         if not has_target_details:
@@ -118,16 +118,10 @@ class AthleteInput(BaseModel):
             "performance_unit",
         ]
 
-        missing = [
-            field for field in required_fields
-            if values.get(field) is None
-        ]
+        missing = [field for field in required_fields if values.get(field) is None]
 
         if missing:
-            raise ValueError(
-                "A performance target requires: "
-                + ", ".join(missing)
-            )
+            raise ValueError("A performance target requires: " + ", ".join(missing))
 
         exercise = values["target_exercise"]
         metric = values["target_metric"]
@@ -140,51 +134,32 @@ class AthleteInput(BaseModel):
 
         if metric == "one_rep_max":
             if unit not in ("kg", "lb"):
-                raise ValueError(
-                    "A one_rep_max target must use kg or lb."
-                )
+                raise ValueError("A one_rep_max target must use kg or lb.")
             if target <= current:
-                raise ValueError(
-                    "The target 1RM must exceed current performance."
-                )
+                raise ValueError("The target 1RM must exceed current performance.")
 
         elif metric == "repetitions_at_load":
             if unit != "reps":
-                raise ValueError(
-                    "A repetitions_at_load target must use 'reps'."
-                )
+                raise ValueError("A repetitions_at_load target must use 'reps'.")
             if values.get("target_load") is None:
-                raise ValueError(
-                    "repetitions_at_load requires target_load."
-                )
+                raise ValueError("repetitions_at_load requires target_load.")
             if values.get("target_load_unit") not in ("kg", "lb"):
-                raise ValueError(
-                    "Specify target_load_unit as kg or lb."
-                )
+                raise ValueError("Specify target_load_unit as kg or lb.")
             if not current.is_integer() or not target.is_integer():
-                raise ValueError(
-                    "Repetition targets must be whole numbers."
-                )
+                raise ValueError("Repetition targets must be whole numbers.")
             if target <= current:
-                raise ValueError(
-                    "Target repetitions must exceed current repetitions."
-                )
+                raise ValueError("Target repetitions must exceed current repetitions.")
 
         elif metric == "hold_duration":
             if unit != "seconds":
-                raise ValueError(
-                    "A hold_duration target must use 'seconds'."
-                )
+                raise ValueError("A hold_duration target must use 'seconds'.")
             if target <= current:
-                raise ValueError(
-                    "Target hold duration must exceed current duration."
-                )
+                raise ValueError("Target hold duration must exceed current duration.")
 
         elif metric == "completion_time":
             if unit not in ("seconds", "minutes"):
                 raise ValueError(
-                    "A completion_time target must use "
-                    "'seconds' or 'minutes'."
+                    "A completion_time target must use 'seconds' or 'minutes'."
                 )
             if target >= current:
                 raise ValueError(

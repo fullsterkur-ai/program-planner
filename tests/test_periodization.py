@@ -1,9 +1,8 @@
-
 import numpy as np
 import pandas as pd
 import pytest
 
-import train_model as tm
+import src.ml.train_model as tm
 
 
 def make_synthetic_data(rows=80):
@@ -11,21 +10,21 @@ def make_synthetic_data(rows=80):
     data = []
 
     for i in range(rows):
-        data.append({
-            "goal": ["strength", "hypertrophy"][i % 2],
-            "experience": ["beginner", "intermediate"][i % 2],
-            "equipment": ["full gym", "at home"][i % 2],
-            "exercise_name": [
-                "Bench Press", "Squat", "Row", "Deadlift"
-            ][i % 4],
-            "program_length": 8 + (i % 5),
-            "time_per_workout": 45 + (i % 30),
-            "week": 1 + (i % 8),
-            "day": 1 + (i % 4),
-            "sets": 2 + (i % 4),
-            "reps": 5 + (i % 10),
-            "title": f"Programme {i // 4}",
-        })
+        data.append(
+            {
+                "goal": ["strength", "hypertrophy"][i % 2],
+                "experience": ["beginner", "intermediate"][i % 2],
+                "equipment": ["full gym", "at home"][i % 2],
+                "exercise_name": ["Bench Press", "Squat", "Row", "Deadlift"][i % 4],
+                "program_length": 8 + (i % 5),
+                "time_per_workout": 45 + (i % 30),
+                "week": 1 + (i % 8),
+                "day": 1 + (i % 4),
+                "sets": 2 + (i % 4),
+                "reps": 5 + (i % 10),
+                "title": f"Programme {i // 4}",
+            }
+        )
 
     return pd.DataFrame(data)
 
@@ -34,65 +33,57 @@ def test_prepare_data_cleans_repetition_targets(tmp_path, monkeypatch):
     """Negative and zero repetitions must not become rep-count targets."""
     csv_path = tmp_path / "sample.csv"
 
-    pd.DataFrame([
-        {
-            "title": "Programme A",
-            "exercise_name": "Bench Press",
-            "sets": 3,
-            "reps": 10,
-            "goal": "Powerlifting",
-            "level": "Intermediate",
-            "equipment": "Full Gym",
-        },
-        {
-            "title": "Programme B",
-            "exercise_name": "Timed Plank",
-            "sets": 3,
-            "reps": -30,
-            "goal": "Bodybuilding",
-            "level": "Beginner",
-            "equipment": "At Home",
-        },
-        {
-            "title": "Programme C",
-            "exercise_name": "Squat",
-            "sets": 4,
-            "reps": 0,
-            "goal": "Strength",
-            "level": "Advanced",
-            "equipment": "Full Gym",
-        },
-        {
-            "title": "Programme D",
-            "exercise_name": "Invalid Exercise",
-            "sets": 0,
-            "reps": 8,
-            "goal": "Strength",
-            "level": "Beginner",
-            "equipment": "Full Gym",
-        },
-    ]).to_csv(csv_path, index=False)
+    pd.DataFrame(
+        [
+            {
+                "title": "Programme A",
+                "exercise_name": "Bench Press",
+                "sets": 3,
+                "reps": 10,
+                "goal": "Powerlifting",
+                "level": "Intermediate",
+                "equipment": "Full Gym",
+            },
+            {
+                "title": "Programme B",
+                "exercise_name": "Timed Plank",
+                "sets": 3,
+                "reps": -30,
+                "goal": "Bodybuilding",
+                "level": "Beginner",
+                "equipment": "At Home",
+            },
+            {
+                "title": "Programme C",
+                "exercise_name": "Squat",
+                "sets": 4,
+                "reps": 0,
+                "goal": "Strength",
+                "level": "Advanced",
+                "equipment": "Full Gym",
+            },
+            {
+                "title": "Programme D",
+                "exercise_name": "Invalid Exercise",
+                "sets": 0,
+                "reps": 8,
+                "goal": "Strength",
+                "level": "Beginner",
+                "equipment": "Full Gym",
+            },
+        ]
+    ).to_csv(csv_path, index=False)
 
     monkeypatch.setattr(tm, "DATA_PATH", csv_path)
 
     result = tm.prepare_data()
 
     assert len(result) == 3
-    assert result.loc[
-        result["exercise_name"] == "Bench Press", "reps"
-    ].iloc[0] == 10
+    assert result.loc[result["exercise_name"] == "Bench Press", "reps"].iloc[0] == 10
 
-    assert pd.isna(
-        result.loc[
-            result["exercise_name"] == "Timed Plank", "reps"
-        ].iloc[0]
-    )
+    assert pd.isna(result.loc[result["exercise_name"] == "Timed Plank", "reps"].iloc[0])
 
-    assert pd.isna(
-        result.loc[
-            result["exercise_name"] == "Squat", "reps"
-        ].iloc[0]
-    )
+    assert pd.isna(result.loc[result["exercise_name"] == "Squat", "reps"].iloc[0])
 
 
 def test_random_forest_pipeline_trains_and_predicts():
@@ -157,9 +148,7 @@ def test_programme_titles_do_not_overlap_between_splits():
         random_state=tm.RANDOM_STATE,
     )
 
-    train_pos, test_pos = next(
-        splitter.split(df, groups=df["title"])
-    )
+    train_pos, test_pos = next(splitter.split(df, groups=df["title"]))
 
     train_titles = set(df.iloc[train_pos]["title"])
     test_titles = set(df.iloc[test_pos]["title"])

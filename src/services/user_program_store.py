@@ -1,9 +1,10 @@
-
 from datetime import datetime, timezone
+
 from bson import ObjectId
 from fastapi.encoders import jsonable_encoder
-from state_store import accept_program
-from database import get_collection
+
+from src.core.database import get_collection
+from src.services.state_store import accept_program
 
 PROGRAM_COLLECTION = "training_programs"
 STATE_COLLECTION = "user_program_states"
@@ -102,10 +103,7 @@ def get_user_program(user_id: str, program_id: str):
     return program
 
 def get_active_state(user_id: str):
-    return get_collection(STATE_COLLECTION).find_one(
-        {"user_id": user_id},
-        {"_id": 0}
-    )
+    return get_collection(STATE_COLLECTION).find_one({"user_id": user_id}, {"_id": 0})
 
 
 def activate_program(user_id: str, program_id: str):
@@ -145,10 +143,7 @@ def get_active_program(user_id: str):
     if not state or not state.get("active_program_id"):
         return None
 
-    program = get_user_program(
-        user_id,
-        state["active_program_id"]
-    )
+    program = get_user_program(user_id, state["active_program_id"])
 
     if not program:
         return None
@@ -215,7 +210,7 @@ def complete_active_session(user_id: str, session_key: str):
                 "current_week": week_number,
                 "updated_at": now(),
             }
-        }
+        },
     )
 
     return get_active_program(user_id)
@@ -249,7 +244,7 @@ def delete_user_program(user_id: str, program_id: str):
                 "completed_sessions": [],
                 "updated_at": now(),
             }
-        }
+        },
     )
 
     return True

@@ -1,27 +1,28 @@
-
 from __future__ import annotations
-from datetime import date
+
 import math
+from datetime import date
 from typing import Any
 
 import pandas as pd
 from fastapi import HTTPException
 
-from schemas import AthleteInput
-from dataset import (
+from src.ml.dataset import (
     candidate_rows,
     load_dataset,
     load_ml_bundle,
     normalize,
-    summarize_exercises,
     predict_prescription,
+    summarize_exercises,
 )
-from state_store import load_program_state
-from periodization import (
+from src.schemas.athlete_input import AthleteInput
+from src.services.periodization import (
     choose_action,
-    make_week_schedule,
     make_competition_schedule,
+    make_week_schedule,
 )
+from src.services.state_store import load_program_state
+
 
 def make_plan( athlete: AthleteInput, user_id: str,
 ) -> dict[str, Any]:
@@ -52,9 +53,7 @@ def make_plan( athlete: AthleteInput, user_id: str,
     current_loads = {
         normalize(name): float(load)
         for name, load in state.get("current_loads_kg", {}).items()
-        if load is not None
-        and math.isfinite(float(load))
-        and float(load) > 0
+        if load is not None and math.isfinite(float(load)) and float(load) > 0
     }
 
     for name, load in athlete.starting_loads_kg.items():
@@ -81,15 +80,13 @@ def make_plan( athlete: AthleteInput, user_id: str,
             status_code=422,
             detail="No usable exercises found in the program dataset.",
         )
-    
+
     # For competition-focused plans, place the target exercise first
     # in the eligible catalogue so the existing day assignment prioritizes it.
     if athlete.competition_date is not None:
         target_key = normalize(athlete.target_exercise or "")
 
-        target_matches = catalogue["exercise_name"].map(
-            normalize
-        ).eq(target_key)
+        target_matches = catalogue["exercise_name"].map(normalize).eq(target_key)
 
         if not target_key or not target_matches.any():
             raise HTTPException(
@@ -109,7 +106,6 @@ def make_plan( athlete: AthleteInput, user_id: str,
             [target_rows, other_rows],
             ignore_index=True,
         )
-
 
     catalogue = catalogue.reset_index(drop=True)
 
@@ -135,7 +131,6 @@ def make_plan( athlete: AthleteInput, user_id: str,
         fatigue=athlete.fatigue,
     )
 
-    
     if athlete.competition_date is not None:
         if athlete.competition_date < date.today():
             raise HTTPException(
@@ -164,13 +159,12 @@ def make_plan( athlete: AthleteInput, user_id: str,
     is_deload = week_info["is_deload"]
     set_multiplier = week_info["set_multiplier"]
 
-
     sessions = []
 
     for day_no in range(1, athlete.days_per_week + 1):
-        day_catalogue = catalogue.iloc[
-            (day_no - 1)::athlete.days_per_week
-        ].head(athlete.exercises_per_session)
+        day_catalogue = catalogue.iloc[(day_no - 1) :: athlete.days_per_week].head(
+            athlete.exercises_per_session
+        )
 
         exercises = []
 
@@ -220,19 +214,18 @@ def make_plan( athlete: AthleteInput, user_id: str,
                 "phase": week_info["phase"],
                 "is_deload": is_deload,
                 "progression_action": (
-                        "maintain_during_deload"
-                        if is_deload
-                        else "no_automatic_load_progression"
-                    ),
+                    "maintain_during_deload"
+                    if is_deload
+                    else "no_automatic_load_progression"
+                ),
                 "last_recorded_action": last_action,
                 "progression_reason": (
-                        "Deload week: avoid load increases."
-                        if is_deload
-                        else "Workout feedback is stored as history only and does not change prescriptions."
-                    ),
+                    "Deload week: avoid load increases."
+                    if is_deload
+                    else "Workout feedback is stored as history only and does not change prescriptions."
+                ),
             }
 
-            
             if item["prescription_type"] == "time":
                 if base_duration_seconds is None:
                     raise HTTPException(
@@ -246,7 +239,6 @@ def make_plan( athlete: AthleteInput, user_id: str,
                 entry["duration_seconds"] = int(base_duration_seconds)
             else:
                 entry["reps"] = int(base_reps)
-
 
             current_load = current_loads.get(exercise_key)
 
@@ -263,10 +255,12 @@ def make_plan( athlete: AthleteInput, user_id: str,
 
             exercises.append(entry)
 
-        sessions.append({
-            "day": day_no,
-            "exercises": exercises,
-        })
+        sessions.append(
+            {
+                "day": day_no,
+                "exercises": exercises,
+            }
+        )
 
     # Plan generation is intentionally read-only. The schedule and its
     # feedback-validation prescriptions are persisted only after the user
@@ -321,12 +315,13 @@ def make_plan( athlete: AthleteInput, user_id: str,
             "Exercises without a supplied or saved working load retain a null load.",
             "Exercise selection does not yet optimize muscle-group balance.",
         ],
-        "weeks": [{
-            "week": week_no,
-            "phase": week_info["phase"],
-            "is_deload": is_deload,
-            "phase_note": week_info["phase_note"],
-                            **(
+        "weeks": [
+            {
+                "week": week_no,
+                "phase": week_info["phase"],
+                "is_deload": is_deload,
+                "phase_note": week_info["phase_note"],
+                **(
                     {
                         "week_start": week_info["week_start"],
                         "week_end": week_info["week_end"],
@@ -341,9 +336,10 @@ def make_plan( athlete: AthleteInput, user_id: str,
                     if athlete.competition_date is not None
                     else {}
                 ),
-            "sessions": sessions,
-        }],
-        }
+                "sessions": sessions,
+            }
+        ],
+    }
 
     # Add competition-day information only for competition-focused plans.
     # This is separate from the training-week schedule.
@@ -373,4 +369,3 @@ def make_plan( athlete: AthleteInput, user_id: str,
         }
 
     return response
-

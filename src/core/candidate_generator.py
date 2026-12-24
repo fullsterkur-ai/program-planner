@@ -5,27 +5,28 @@ project does not yet have a validated, goal-specific suitability rubric.
 Candidates are filtered by simulated execution feasibility only and returned
 with an explicit suitability-review status.
 """
+
 from __future__ import annotations
 
-from datetime import date
 import math
 import random
+from datetime import date
 from typing import Any
 
 import pandas as pd
 from fastapi import HTTPException
 
-from candidate_schemas import CandidateGenerationRequest
-from dataset import (
+from src.core.simulation_engine import simulate_plan
+from src.ml.dataset import (
     candidate_rows,
     load_dataset,
     normalize,
     predict_prescription,
     summarize_exercises,
 )
-from periodization import make_competition_schedule, make_week_schedule
-from execution_model import ExecutionAssumption
-from simulation_engine import simulate_plan
+from src.schemas.candidate import CandidateGenerationRequest
+from src.schemas.execution_model import ExecutionAssumption
+from src.services.periodization import make_competition_schedule, make_week_schedule
 
 
 def _get_catalogue(athlete) -> tuple[pd.DataFrame, str]:
@@ -43,7 +44,9 @@ def _get_catalogue(athlete) -> tuple[pd.DataFrame, str]:
             "dataset catalogue was used instead."
         )
     if catalogue.empty:
-        raise HTTPException(status_code=422, detail="No usable exercises found in the dataset.")
+        raise HTTPException(
+            status_code=422, detail="No usable exercises found in the dataset."
+        )
 
     excluded = {normalize(x) for x in athlete.excluded_exercises}
     if excluded:
@@ -55,21 +58,29 @@ def _get_catalogue(athlete) -> tuple[pd.DataFrame, str]:
         if not target or not matches.any():
             raise HTTPException(
                 status_code=422,
-                detail=(f"Target exercise '{athlete.target_exercise}' was not found "
-                        "in the eligible catalogue. Check the exact dataset name and exclusions."),
+                detail=(
+                    f"Target exercise '{athlete.target_exercise}' was not found "
+                    "in the eligible catalogue. Check the exact dataset name and exclusions."
+                ),
             )
-        catalogue = pd.concat([catalogue[matches], catalogue[~matches]], ignore_index=True)
+        catalogue = pd.concat(
+            [catalogue[matches], catalogue[~matches]], ignore_index=True
+        )
 
     catalogue = catalogue.reset_index(drop=True)
     if catalogue.empty:
-        raise HTTPException(status_code=422, detail="No exercises remain after exclusions.")
+        raise HTTPException(
+            status_code=422, detail="No exercises remain after exclusions."
+        )
     return catalogue, note
 
 
 def _schedule_for(athlete) -> list[dict[str, Any]]:
     if athlete.competition_date is not None:
         if athlete.competition_date < date.today():
-            raise HTTPException(status_code=422, detail="The competition date is in the past.")
+            raise HTTPException(
+                status_code=422, detail="The competition date is in the past."
+            )
         return make_competition_schedule(
             weeks=athlete.weeks,
             competition_date=athlete.competition_date,
@@ -83,15 +94,22 @@ def _schedule_for(athlete) -> list[dict[str, Any]]:
     )
 
 
-def _build_candidate(athlete, catalogue: pd.DataFrame, schedule: list[dict[str, Any]],
-                     candidate_index: int, seed: int) -> dict[str, Any]:
+def _build_candidate(
+    athlete,
+    catalogue: pd.DataFrame,
+    schedule: list[dict[str, Any]],
+    candidate_index: int,
+    seed: int,
+) -> dict[str, Any]:
     rng = random.Random(seed)
     required = athlete.days_per_week * athlete.exercises_per_session
     if len(catalogue) < athlete.exercises_per_session:
         raise HTTPException(
             status_code=422,
-            detail=(f"Only {len(catalogue)} eligible exercises are available; "
-                    f"at least {athlete.exercises_per_session} are needed per session."),
+            detail=(
+                f"Only {len(catalogue)} eligible exercises are available; "
+                f"at least {athlete.exercises_per_session} are needed per session."
+            ),
         )
 
     # Each candidate has a randomized exercise pool. Session assignments are
@@ -103,7 +121,9 @@ def _build_candidate(athlete, catalogue: pd.DataFrame, schedule: list[dict[str, 
         target_row = catalogue[target_mask].iloc[[0]]
         remaining = catalogue[~target_mask]
         extra_count = max(0, pool_size - 1)
-        extra_indices = rng.sample(range(len(remaining)), min(extra_count, len(remaining)))
+        extra_indices = rng.sample(
+            range(len(remaining)), min(extra_count, len(remaining))
+        )
         pool = pd.concat([target_row, remaining.iloc[extra_indices]], ignore_index=True)
     else:
         pool_indices = rng.sample(range(len(catalogue)), pool_size)
@@ -124,7 +144,9 @@ def _build_candidate(athlete, catalogue: pd.DataFrame, schedule: list[dict[str, 
                 )
                 selected = pd.concat([target_row, other_rows.iloc[chosen_indices]])
             elif len(pool) >= athlete.exercises_per_session:
-                selected_indices = rng.sample(range(len(pool)), athlete.exercises_per_session)
+                selected_indices = rng.sample(
+                    range(len(pool)), athlete.exercises_per_session
+                )
                 selected = pool.iloc[selected_indices]
             else:
                 selected = pool
@@ -145,7 +167,8 @@ def _build_candidate(athlete, catalogue: pd.DataFrame, schedule: list[dict[str, 
                     "dataset_intensity_0_10": item.get("dataset_intensity_0_10"),
                     "prescription_source": (
                         "random_forest_plus_rule_based_periodization"
-                        if prediction else "dataset_median_plus_rule_based_periodization"
+                        if prediction
+                        else "dataset_median_plus_rule_based_periodization"
                     ),
                 }
                 if item["prescription_type"] == "time":
@@ -162,13 +185,15 @@ def _build_candidate(athlete, catalogue: pd.DataFrame, schedule: list[dict[str, 
 
             sessions.append({"day": day_no, "exercises": exercises})
 
-        weeks_out.append({
-            "week": week_info["week"],
-            "phase": week_info["phase"],
-            "is_deload": week_info["is_deload"],
-            "phase_note": week_info["phase_note"],
-            "sessions": sessions,
-        })
+        weeks_out.append(
+            {
+                "week": week_info["week"],
+                "phase": week_info["phase"],
+                "is_deload": week_info["is_deload"],
+                "phase_note": week_info["phase_note"],
+                "sessions": sessions,
+            }
+        )
 
     return {
         "candidate_id": f"candidate-{candidate_index:02d}",
@@ -179,7 +204,9 @@ def _build_candidate(athlete, catalogue: pd.DataFrame, schedule: list[dict[str, 
     }
 
 
-def generate_and_evaluate_candidates(request: CandidateGenerationRequest) -> dict[str, Any]:
+def generate_and_evaluate_candidates(
+    request: CandidateGenerationRequest,
+) -> dict[str, Any]:
     athlete = request.athlete
     catalogue, selection_note = _get_catalogue(athlete)
     schedule = _schedule_for(athlete)
@@ -197,12 +224,16 @@ def generate_and_evaluate_candidates(request: CandidateGenerationRequest) -> dic
         candidate = _build_candidate(
             athlete, catalogue, schedule, len(evaluations) + 1, seed
         )
-        signature = tuple(sorted({
-            ex["exercise_name"]
-            for week in candidate["weeks"]
-            for session in week["sessions"]
-            for ex in session["exercises"]
-        }))
+        signature = tuple(
+            sorted(
+                {
+                    ex["exercise_name"]
+                    for week in candidate["weeks"]
+                    for session in week["sessions"]
+                    for ex in session["exercises"]
+                }
+            )
+        )
         if signature in seen_signatures:
             continue
         seen_signatures.add(signature)
@@ -213,25 +244,32 @@ def generate_and_evaluate_candidates(request: CandidateGenerationRequest) -> dic
             seed=seed,
         )
         feasibility = float(metrics["probability_meeting_set_completion_target"])
-        evaluations.append({
-            "candidate_id": candidate["candidate_id"],
-            "execution_feasibility": feasibility,
-            "eligible_by_feasibility": feasibility >= request.feasibility_threshold,
-            "feasibility_threshold": request.feasibility_threshold,
-            "goal_suitability": None,
-            "goal_suitability_status": "not_assessed",
-            "simulation": metrics,
-            "plan": candidate,
-        })
+        evaluations.append(
+            {
+                "candidate_id": candidate["candidate_id"],
+                "execution_feasibility": feasibility,
+                "eligible_by_feasibility": feasibility >= request.feasibility_threshold,
+                "feasibility_threshold": request.feasibility_threshold,
+                "goal_suitability": None,
+                "goal_suitability_status": "not_assessed",
+                "simulation": metrics,
+                "plan": candidate,
+            }
+        )
 
     eligible = [e for e in evaluations if e["eligible_by_feasibility"]]
-    eligible.sort(key=lambda x: (
-        x["execution_feasibility"],
-        x["simulation"]["expected_set_completion_rate"],
-    ), reverse=True)
+    eligible.sort(
+        key=lambda x: (
+            x["execution_feasibility"],
+            x["simulation"]["expected_set_completion_rate"],
+        ),
+        reverse=True,
+    )
 
     return {
-        "status": "feasibility_candidates_found" if eligible else "no_candidate_met_feasibility_threshold",
+        "status": "feasibility_candidates_found"
+        if eligible
+        else "no_candidate_met_feasibility_threshold",
         "candidate_count_requested": request.candidate_count,
         "candidate_count_generated": len(evaluations),
         "eligible_count": len(eligible),

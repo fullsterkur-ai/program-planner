@@ -1,21 +1,19 @@
-from sklearn.impute import SimpleImputer
-from pathlib import Path
 import json
 import re
+from pathlib import Path
 
 import joblib
 import numpy as np
 import pandas as pd
-
 from sklearn.compose import ColumnTransformer
 from sklearn.ensemble import RandomForestRegressor
+from sklearn.impute import SimpleImputer
 from sklearn.metrics import mean_absolute_error, mean_squared_error
 from sklearn.model_selection import GroupShuffleSplit
 from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import OneHotEncoder
 
-
-ROOT = Path(__file__).resolve().parent
+ROOT = Path(__file__).resolve().parent.parent.parent
 DATA_PATH = ROOT / "data" / "raw" / "programs_detailed_boostcamp_kaggle.csv"
 MODEL_DIR = ROOT / "models"
 MODEL_PATH = MODEL_DIR / "prescription_model.joblib"
@@ -44,14 +42,10 @@ FEATURES = CATEGORICAL_FEATURES + NUMERIC_FEATURES
 def normalize_goal(value):
     text = str(value).lower()
 
-    if any(x in text for x in [
-        "powerlifting", "powerbuilding", "strength"
-    ]):
+    if any(x in text for x in ["powerlifting", "powerbuilding", "strength"]):
         return "strength"
 
-    if any(x in text for x in [
-        "bodybuilding", "hypertrophy", "muscle", "sculpting"
-    ]):
+    if any(x in text for x in ["bodybuilding", "hypertrophy", "muscle", "sculpting"]):
         return "hypertrophy"
 
     if "athletics" in text:
@@ -106,15 +100,19 @@ def prepare_data():
     df = df.drop_duplicates().copy()
 
     required = [
-        "title", "exercise_name", "sets", "reps",
-        "goal", "level", "equipment",
+        "title",
+        "exercise_name",
+        "sets",
+        "reps",
+        "goal",
+        "level",
+        "equipment",
     ]
     missing = [c for c in required if c not in df.columns]
 
     if missing:
         raise ValueError(
-            f"Missing columns: {missing}. "
-            f"Available columns: {list(df.columns)}"
+            f"Missing columns: {missing}. Available columns: {list(df.columns)}"
         )
 
     df["exercise_name"] = df["exercise_name"].fillna("").astype(str).str.strip()
@@ -122,9 +120,7 @@ def prepare_data():
     df["reps"] = pd.to_numeric(df["reps"], errors="coerce")
 
     df = df[
-        df["title"].notna()
-        & df["exercise_name"].ne("")
-        & df["sets"].between(1, 10)
+        df["title"].notna() & df["exercise_name"].ne("") & df["sets"].between(1, 10)
     ].copy()
 
     # Negative reps represent timed prescriptions in this dataset.
@@ -148,43 +144,53 @@ def prepare_data():
     return df
 
 
-
 def build_pipeline(n_estimators: int = 60):
     preprocessing = ColumnTransformer(
         transformers=[
             (
                 "categorical",
-                Pipeline([
-                    ("imputer", SimpleImputer(
-                        strategy="constant",
-                        fill_value="unknown",
-                    )),
-                    ("encoder", OneHotEncoder(
-                        handle_unknown="ignore"
-                    )),
-                ]),
+                Pipeline(
+                    [
+                        (
+                            "imputer",
+                            SimpleImputer(
+                                strategy="constant",
+                                fill_value="unknown",
+                            ),
+                        ),
+                        ("encoder", OneHotEncoder(handle_unknown="ignore")),
+                    ]
+                ),
                 CATEGORICAL_FEATURES,
             ),
             (
                 "numeric",
-                Pipeline([
-                    ("imputer", SimpleImputer(strategy="median")),
-                ]),
+                Pipeline(
+                    [
+                        ("imputer", SimpleImputer(strategy="median")),
+                    ]
+                ),
                 NUMERIC_FEATURES,
             ),
         ]
     )
 
-    return Pipeline([
-        ("preprocessing", preprocessing),
-        ("model", RandomForestRegressor(
-            n_estimators=n_estimators,
-            min_samples_leaf=3,
-            max_features=0.8,
-            n_jobs=-1,
-            random_state=RANDOM_STATE,
-        )),
-    ])
+    return Pipeline(
+        [
+            ("preprocessing", preprocessing),
+            (
+                "model",
+                RandomForestRegressor(
+                    n_estimators=n_estimators,
+                    min_samples_leaf=3,
+                    max_features=0.8,
+                    n_jobs=-1,
+                    random_state=RANDOM_STATE,
+                ),
+            ),
+        ]
+    )
+
 
 def evaluate_baselines(train, test, target):
     """Compare simple training-only baselines on held-out rows."""
@@ -198,20 +204,16 @@ def evaluate_baselines(train, test, target):
         dropna=False,
     )[target].median()
 
-    test_keys = pd.MultiIndex.from_frame(
-        test[group_columns]
-    )
+    test_keys = pd.MultiIndex.from_frame(test[group_columns])
 
     grouped_predictions = group_medians.reindex(test_keys)
 
-    grouped_predictions = grouped_predictions.fillna(
-        global_median
-    ).to_numpy(dtype=float)
+    grouped_predictions = grouped_predictions.fillna(global_median).to_numpy(
+        dtype=float
+    )
 
     predictions = {
-        "global_median": np.full(
-            len(test), global_median, dtype=float
-        ),
+        "global_median": np.full(len(test), global_median, dtype=float),
         "exercise_goal_median": grouped_predictions,
     }
 
@@ -224,14 +226,13 @@ def evaluate_baselines(train, test, target):
                 3,
             ),
             "rmse": round(
-                float(np.sqrt(mean_squared_error(
-                    test[target], predicted
-                ))),
+                float(np.sqrt(mean_squared_error(test[target], predicted))),
                 3,
             ),
         }
 
     return results
+
 
 def train_target(df, target, train_indices, test_indices):
     """Train one target model and calculate held-out metrics only."""
@@ -272,17 +273,13 @@ def main():
         random_state=RANDOM_STATE,
     )
 
-    train_pos, test_pos = next(
-        splitter.split(df, groups=df["title"])
-    )
+    train_pos, test_pos = next(splitter.split(df, groups=df["title"]))
 
     train_indices = df.index[train_pos]
     test_indices = df.index[test_pos]
 
-    
     sets_model, sets_metrics = train_target(df, "sets", train_indices, test_indices)
     reps_model, reps_metrics = train_target(df, "reps", train_indices, test_indices)
-
 
     MODEL_DIR.mkdir(parents=True, exist_ok=True)
 
@@ -307,7 +304,7 @@ def main():
         json.dumps(bundle["metrics"], indent=2),
         encoding="utf-8",
     )
-    
+
     print("\nTraining complete.")
     print(f"Model saved to: {MODEL_PATH}")
     print(f"Metrics saved to: {metrics_path}")

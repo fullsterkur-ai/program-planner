@@ -1,5 +1,6 @@
 from pydantic import BaseModel, Field
-from schemas import AthleteInput
+
+from .athlete_input import AthleteInput
 
 
 class CandidateGenerationRequest(BaseModel):

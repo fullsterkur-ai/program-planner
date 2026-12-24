@@ -1,72 +1,77 @@
 from __future__ import annotations
 
-from pathlib import Path
+import os
 
+import uvicorn
 from fastapi import Depends, FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 
-from candidate_generator import generate_and_evaluate_candidates
-from candidate_schemas import CandidateGenerationRequest
-from database import connect_database
-from dataset import MODEL_PATH, PROCESSED_DATA_PATH
-from feedback_service import complete_week, get_training_history, record_workout_feedback
-from planner import make_plan
-from schemas import AcceptPlanRequest, AthleteInput, CompleteWeekRequest, WorkoutFeedback
-from state_store import accept_program, get_accepted_program, load_program_state
-from dataset import load_dataset
-from schemas import (
-    SaveUserProgramRequest,
+from src.core.candidate_generator import generate_and_evaluate_candidates
+from src.core.database import connect_database
+from src.core.internal_auth import get_authenticated_user
+from src.schemas.accept_plan_request import AcceptPlanRequest
+from src.schemas.athlete_input import (
     ActivateUserProgramRequest,
+    AthleteInput,
     CompleteSessionRequest,
+    SaveUserProgramRequest,
 )
-from internal_auth import get_authenticated_user
-
-from user_program_store import (
-    save_program,
-    get_user_programs,
-    get_user_program,
+from src.schemas.candidate import CandidateGenerationRequest
+from src.schemas.complete_week_request import CompleteWeekRequest
+from src.schemas.workout_feedback import WorkoutFeedback
+from src.services.feedback_service import (
+    complete_week,
+    get_training_history,
+    record_workout_feedback,
+)
+from src.services.user_program_store import (
     activate_program,
-    get_active_program,
     complete_active_session,
     delete_user_program,
-) 
-ROOT = Path(__file__).resolve().parent
+    get_active_program,
+    get_user_program,
+    get_user_programs,
+    save_program,
+)
 
-app = FastAPI(title="Periodization Engine API", version="0.2.0")
+from .services.planner import make_plan
+from .services.state_store import (
+    accept_program,
+    get_accepted_program,
+    load_program_state,
+)
+
+
+async def lifespan(app: FastAPI):
+    connect_database()
+    yield
+
+
+app = FastAPI(title="Periodization Engine API", version="0.2.0", lifespan=lifespan)
+print()
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=[
-        "http://localhost:5173", "http://127.0.0.1:5173",
-        "http://localhost:3000", "http://127.0.0.1:3000",
-    ],
+    allow_origins=os.environ["CORS_ALLOWED_ORIGINS"].split(" "),
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
 )
 
 
-@app.on_event("startup")
-def startup_database_connection():
-    connect_database()
-
 @app.get("/")
 def service_info():
     return {"service": "Periodization Engine", "version": "0.2.0"}
 
+
 @app.get("/health")
 def health():
     try:
-        connect_database()
-        dataset_ok = PROCESSED_DATA_PATH.exists()
-        model_ok = MODEL_PATH.exists()
-        return {
-            "status": "ok" if dataset_ok and model_ok else "degraded",
-            "database_connected": True,
-            "processed_dataset_exists": dataset_ok,
-            "prescription_model_exists": model_ok,
-        }
+        return {"status": "ok"}
     except Exception as exc:
-        raise HTTPException(status_code=503, detail=f"Backend dependency check failed: {exc}") from exc
+        raise HTTPException(
+            status_code=503, detail=f"Backend dependency check failed: {exc}"
+        ) from exc
+
 
 @app.post("/generate-plan")
 def generate_plan(
@@ -101,10 +106,8 @@ def accepted_program_endpoint(
 
     if program is None:
         raise HTTPException(
-            status_code=404,
-            detail="No accepted programme was found for this athlete.",
+            status_code=404, detail="No accepted programme was found for this athlete."
         )
-
     return program
 
 
@@ -116,10 +119,8 @@ def programme_progress_endpoint(
 
     if not state.get("active_program_id"):
         raise HTTPException(
-            status_code=404,
-            detail="No accepted programme was found for this athlete.",
+            status_code=404, detail="No accepted programme was found for this athlete."
         )
-
     return state
 
 @app.post("/workout-feedback")
@@ -216,10 +217,7 @@ def active_programme(
     result = get_active_program(user_id)
 
     if not result:
-        raise HTTPException(
-            status_code=404,
-            detail="No active programme found."
-        )
+        raise HTTPException(status_code=404, detail="No active programme found.")
 
     return result
 
@@ -236,10 +234,7 @@ def complete_session(
         )
 
         if result is None:
-            raise HTTPException(
-                status_code=404,
-                detail="No active programme found."
-            )
+            raise HTTPException(status_code=404, detail="No active programme found.")
 
         return result
 
@@ -255,9 +250,7 @@ def generate_full_plan(
     result = None
 
     for week_number in range(1, athlete.weeks + 1):
-        weekly_athlete = athlete.model_copy(
-            update={"week_number": week_number}
-        )
+        weekly_athlete = athlete.model_copy(update={"week_number": week_number})
 
         weekly_result = make_plan(weekly_athlete, user_id)
 
@@ -273,5 +266,4 @@ def generate_full_plan(
     return result
 
 if __name__ == "__main__":
-    import uvicorn
-    uvicorn.run("main:app", host="127.0.0.1", port=8002, reload=True)
+    uvicorn.run("src.main:app", reload=True)
