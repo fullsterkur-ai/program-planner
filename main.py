@@ -13,7 +13,24 @@ from feedback_service import complete_week, get_training_history, record_workout
 from planner import make_plan
 from schemas import AcceptPlanRequest, AthleteInput, CompleteWeekRequest, WorkoutFeedback
 from state_store import accept_program, get_accepted_program, load_program_state
+from dataset import load_dataset
+from fastapi import Depends
+from schemas import (
+    SaveUserProgramRequest,
+    ActivateUserProgramRequest,
+    CompleteSessionRequest,
+)
+from internal_auth import get_authenticated_user
 
+from user_program_store import (
+    save_program,
+    get_user_programs,
+    get_user_program,
+    activate_program,
+    get_active_program,
+    complete_active_session,
+    delete_user_program,
+) 
 ROOT = Path(__file__).resolve().parent
 
 app = FastAPI(title="Periodization Engine API", version="0.2.0")
@@ -33,6 +50,9 @@ app.add_middleware(
 def startup_database_connection():
     connect_database()
 
+@app.get("/")
+def service_info():
+    return {"service": "Periodization Engine", "version": "0.2.0"}
 
 @app.get("/health")
 def health():
@@ -48,12 +68,6 @@ def health():
         }
     except Exception as exc:
         raise HTTPException(status_code=503, detail=f"Backend dependency check failed: {exc}") from exc
-
-
-@app.get("/")
-def service_info():
-    return {"service": "Periodization Engine", "version": "0.2.0"}
-
 
 @app.post("/generate-plan")
 def generate_plan(athlete: AthleteInput):
@@ -104,6 +118,128 @@ def training_history_endpoint(athlete_id: str, limit: int = 100):
     return get_training_history(athlete_id, limit)
 
 
+@app.get("/my-programmes")
+def my_programmes(
+    user_id: str = Depends(get_authenticated_user),
+):
+    return {"programmes": get_user_programs(user_id)}
+
+
+@app.get("/my-programmes/{program_id}")
+def my_programme(
+    program_id: str,
+    user_id: str = Depends(get_authenticated_user),
+):
+    program = get_user_program(user_id, program_id)
+
+    if not program:
+        raise HTTPException(status_code=404, detail="Programme not found")
+
+    return {"programme": program}
+
+
+@app.post("/my-programmes")
+def create_my_programme(
+    request: SaveUserProgramRequest,
+    user_id: str = Depends(get_authenticated_user),
+):
+    try:
+        program = save_program(
+            user_id=user_id,
+            name=request.name,
+            source=request.source,
+            plan=request.plan,
+            source_program_id=request.source_program_id,
+        )
+        return {"programme": program}
+
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc))
+
+
+@app.delete("/my-programmes/{program_id}")
+def remove_my_programme(
+    program_id: str,
+    user_id: str = Depends(get_authenticated_user),
+):
+    if not delete_user_program(user_id, program_id):
+        raise HTTPException(status_code=404, detail="Programme not found")
+
+    return {"message": "Programme deleted successfully."}
+
+
+@app.put("/active-programme")
+def activate_my_programme(
+    request: ActivateUserProgramRequest,
+    user_id: str = Depends(get_authenticated_user),
+):
+    result = activate_program(user_id, request.program_id)
+
+    if not result:
+        raise HTTPException(status_code=404, detail="Programme not found")
+
+    return result
+
+
+@app.get("/active-programme")
+def active_programme(
+    user_id: str = Depends(get_authenticated_user),
+):
+    result = get_active_program(user_id)
+
+    if not result:
+        raise HTTPException(
+            status_code=404,
+            detail="No active programme found."
+        )
+
+    return result
+
+
+@app.post("/active-programme/complete-session")
+def complete_session(
+    request: CompleteSessionRequest,
+    user_id: str = Depends(get_authenticated_user),
+):
+    try:
+        result = complete_active_session(
+            user_id,
+            request.session_key,
+        )
+
+        if result is None:
+            raise HTTPException(
+                status_code=404,
+                detail="No active programme found."
+            )
+
+        return result
+
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc))
+@app.post("/generate-full-plan")
+def generate_full_plan(athlete: AthleteInput):
+    complete_weeks = []
+    result = None
+
+    for week_number in range(1, athlete.weeks + 1):
+        weekly_athlete = athlete.model_copy(
+            update={"week_number": week_number}
+        )
+
+        weekly_result = make_plan(weekly_athlete)
+
+        if result is None:
+            result = weekly_result
+
+        complete_weeks.extend(weekly_result.get("weeks", []))
+
+    result["weeks"] = complete_weeks
+
+    result["programme"]["total_weeks"] = athlete.weeks
+    result["programme"]["requested_week"] = None
+
+    return result
 if __name__ == "__main__":
     import uvicorn
     uvicorn.run("main:app", host="127.0.0.1", port=8002, reload=True)

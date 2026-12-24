@@ -2,7 +2,24 @@ from datetime import date
 from typing import Literal
 
 from pydantic import BaseModel, Field, root_validator
+from typing import Literal
+from pydantic import BaseModel, Field
 
+
+class SaveUserProgramRequest(BaseModel):
+    name: str = Field(..., min_length=1, max_length=120)
+    source: Literal["expert", "generated", "manual"]
+    source_program_id: str | None = None
+    plan: dict
+
+
+class ActivateUserProgramRequest(BaseModel):
+    program_id: str
+
+
+class CompleteSessionRequest(BaseModel):
+    session_key: str
+    
 class CompleteWeekRequest(BaseModel):
     athlete_id: str
     week_number: int = Field(..., ge=1, le=12)
